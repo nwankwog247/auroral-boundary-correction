@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.venv/
+
+# Data and model files are not distributed
+*.nc
+*.NC
+*.hdf5
+*.pkl
+fta_model_aual.py
+inputs_aual/
+
+# Workflow outputs
+DMSP_*/
+FTA_*/
+MLT_R_circular_*/
+combined_boundary_plots/
