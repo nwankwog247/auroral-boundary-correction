@@ -7,13 +7,19 @@ This guide describes the Python workflow used to build an observation-anchored c
 * the **equatorward** edge, using correlations of the historical `EPB_circle` product, and
 * the **poleward** edge, using correlations of the historical `OCB_circle` product.
 
-The worked examples are the three study events below. Every script also accepts any other interval.
+The study uses the seven winter substorm intervals below. They are defined once in `scripts/events.py` and shared by Steps 4 and 5. Every script also accepts any other interval.
 
 | Event | Tag (folder name) | UTC interval |
 | :--- | :--- | :--- |
+| 1 | `20111107_0330_0730` | 2011-11-07 03:30 to 07:30 |
+| 2 | `20111207_1730_2130` | 2011-12-07 17:30 to 21:30 |
+| 3 | `20111208_1530_1930` | 2011-12-08 15:30 to 19:30 |
 | 4 | `20120112_1530_1930` | 2012-01-12 15:30 to 19:30 |
 | 5 | `20120112_2030_0030` | 2012-01-12 20:30 to 2012-01-13 00:30 |
 | 6 | `20120120_1530_1930` | 2012-01-20 15:30 to 19:30 |
+| 7 | `20120121_2200_0130` | 2012-01-21 22:00 to 2012-01-22 01:30 |
+
+The tag is `<start YYYYmmdd_HHMM>_<end HHMM>` and names the correction output folders `FTA_<tag>_EPB` and `FTA_<tag>_OCB`.
 
 The workflow first estimates how boundary latitude varies together across magnetic local time (MLT) sectors under different activity conditions. It then uses those correlations to spread the difference between an observed DMSP boundary and the original FTA boundary to other MLT sectors. Finally, it remaps the FTA auroral energy flux so that both edges follow the corrected boundaries.
 
@@ -26,7 +32,7 @@ This is a research workflow. The guide documents the current implementation, inc
 | 1 | `scripts/extract_dmsp_boundaries.py` | SSUSI NetCDF and SSJ5 HDF5 files | `all_event_boundary_crossings.csv` |
 | 2 | `scripts/run_fta_time_series.py` | Geomagnetic indices, FTA module and coefficients | `FTA_time_dependent_boundaries.csv` |
 | 3 | `scripts/mlt_boundary_correlations.py` (run once for `EPB_circle`, once for `OCB_circle`) | Historical boundary and index pickle | `<product>_all_MLT_pair_R_values.csv` |
-| 4 | `build_fta_dmsp_correction` (**not yet in this repository**, see Section 7) | Outputs of Steps 1 to 3 | `FTA_<tag>_EPB/` and `FTA_<tag>_OCB/` folders |
+| 4 | `scripts/run_corrections.py` (run with `--edge equatorward` and `--edge poleward`), which calls the correction builder (**builder not yet in this repository**, see Section 7) | Outputs of Steps 1 to 3 | `FTA_<tag>_EPB/` and `FTA_<tag>_OCB/` folders |
 | 5a | `scripts/plot_combined_boundaries.py` | Both Step 4 folders | Boundary-only overlay figures |
 | 5b | `scripts/plot_combined_aurora.py` | Both Step 4 folders, FTA module and coefficients | Remapped energy flux figures |
 
@@ -44,7 +50,8 @@ This is a research workflow. The guide documents the current implementation, inc
 | `dmsp_ssusi_ssj5_20110820_substorm_6panel.py` | `extract_dmsp_boundaries.py` | Interval is now `--start/--end`, not hardcoded |
 | `run_fta_time_series24_august20.py` | `run_fta_time_series.py` | Same output files and columns |
 | `MLT_R_circular_equatorward.py`, `MLT_R_circular_poleward.py` | `mlt_boundary_correlations.py` | One script, `--product` selects the boundary |
-| `plot_combined_epb_ocb_events.py` | `plot_combined_boundaries.py` | Same figures; adds `--tag` |
+| `build_fta_dmsp_correction_epb_7_events_dmspmarker.py`, `build_fta_dmsp_correction_ocb_7_events_dmspmarker.py` | `run_corrections.py` | One script, `--edge` selects the boundary; inputs found by configurable path patterns |
+| `plot_combined_epb_ocb_events.py` | `plot_combined_boundaries.py` | Same figures; all seven events; adds `--tag` |
 | `plot_combined_aurora_with_shifts.py` (earlier `plot_corrected_aurora_with_shifts.py`) | `plot_combined_aurora.py` | Joint EPB + OCB remapping; adds `--tag` |
 
 ## 2. Terms and coordinate conventions
@@ -91,7 +98,7 @@ export BOUNDARY_PICKLE="/absolute/path/to/chisham_bls_smagAE.pkl"
 export MPLBACKEND=Agg
 ```
 
-The examples below use Event 4. For the other events, change the interval and the tag. `examples/run_event.sh` runs Steps 1, 2, 3 and 5 for one event.
+The examples below use Event 4. For the other events, change the interval and the tag. `examples/run_event.sh` runs all steps for one event.
 
 ```bash
 TAG=20120112_1530_1930
@@ -237,32 +244,57 @@ The dashed identity ring is ΔMLT = 0. Earlier MLT lies inside it and later MLT 
 
 ## 7. Step 4: Build the FTA corrections (equatorward and poleward)
 
-> **Status:** the builder script is not yet included in this repository. Add it as `scripts/build_fta_dmsp_correction.py` (or update this section with its actual name) before publishing. The commands below follow the interface used in the analysis.
+> **Status:** `run_corrections.py` is included, but the builder scripts it calls are not yet in this repository. Add `build_fta_dmsp_correction.py` (equatorward) and `build_fta_dmsp_correction_ocb.py` (poleward) to `scripts/`, or point to them with `--builder`.
 
-Run the builder twice per event, once per edge, writing to the folder names that Step 5 expects:
+The builder takes one event and one edge. It compares the DMSP crossings with the FTA edge at the matched FTA times, and spreads the differences to other MLT sectors using the correlation table for the event's activity bin. `scripts/run_corrections.py` runs the builder over many events and writes the folders Step 5 expects. Run it once per edge:
 
 ```bash
-# Equatorward edge, EPB_circle correlations
-python scripts/build_fta_dmsp_correction.py \
-  --fta-boundaries FTA_TimeRuns_$TAG/FTA_time_dependent_boundaries.csv \
-  --dmsp-crossings DMSP_$TAG/all_event_boundary_crossings.csv \
-  --cc-pairs MLT_R_circular_EPB/EPB_circle_all_MLT_pair_R_values.csv \
-  --cc-boundary equatorward \
-  --cc-hemisphere <N|S> --band <LBHL|LBHS> \
-  --drivers supermag --cc-drivers supermag \
-  --start "$START" --end "$END" \
-  --minimum-n 10 --fta-minutes 5 --window-minutes 20 --max-mlt-gap 2 \
-  --output FTA_${TAG}_EPB
+# Equatorward edge, EPB_circle correlations -> FTA_<tag>_EPB/
+python scripts/run_corrections.py --edge equatorward --event 4 \
+  --hemisphere N --band LBHL --drivers supermag --sources both
 
-# Poleward edge, OCB_circle correlations
-python scripts/build_fta_dmsp_correction.py \
-  ... same arguments ... \
-  --cc-pairs MLT_R_circular_OCB/OCB_circle_all_MLT_pair_R_values.csv \
-  --cc-boundary poleward \
-  --output FTA_${TAG}_OCB
+# Poleward edge, OCB_circle correlations -> FTA_<tag>_OCB/
+python scripts/run_corrections.py --edge poleward --event 4 \
+  --hemisphere N --band LBHL --drivers supermag --sources both
 ```
 
-Use the same hemisphere, band and drivers in both runs; Step 5 rejects mismatches.
+Leave out `--event` to run all seven events, or use `--start/--end` for one other interval. Add `--dry-run` to check that every input is found and print the builder commands without running them. Use the same hemisphere, band and drivers for both edges; Step 5 rejects mismatches. The driver definition must also match the one used for the correlation table.
+
+| Option | Default | Meaning |
+| :--- | :--- | :--- |
+| `--hemisphere` | `N` | Hemisphere the correction is applied to; use the matching correlation table |
+| `--band` | `LBHL` | FTA band (`LBHL` or `LBHS`) |
+| `--drivers` | `supermag` | Index definition for FTA and the correlation table (`supermag` or `aual`) |
+| `--sources` | `both` | DMSP anchors: `both`, `SSUSI` or `SSJ5` |
+| `--no-plots` | off | Skip the per-edge `boundary_comparison*.png` figures |
+
+### Where the runner looks for inputs
+
+Inputs are found with path patterns relative to `--root`. Patterns may use `{tag}`, `{product}` (`EPB` or `OCB`), `{start:...}` and `{end:...}` with datetime format codes, and `{end_tag}` (`HHMM`, or `YYYYmmdd_HHMM` when the event crosses midnight). Wildcards, including `**` for subfolders, are allowed, but each pattern must match exactly one file.
+
+| Option | Default |
+| :--- | :--- |
+| `--fta-pattern` | `FTA_TimeRuns_{tag}/FTA_time_dependent_boundaries.csv` |
+| `--dmsp-pattern` | `DMSP_{tag}/all_event_boundary_crossings.csv` |
+| `--cc-pattern` | `MLT_R_circular_{product}/{product}_circle_all_MLT_pair_R_values.csv` |
+
+For a different folder layout, change the patterns. For example, the DMSP batch output used in the original analysis is
+
+```bash
+--dmsp-pattern "DMSP_7_Substorm_Events/DMSP_{start:%Y%m%d_%H%M}_{end_tag}_6panel/all_event_boundary_crossings.csv"
+```
+
+Alternatively, `--events-file events.csv` takes a table with `start` and `end` columns and optional `fta`, `dmsp` and `cc_pairs` columns giving each event's input paths.
+
+### What the builder is called with
+
+```text
+builder --fta-boundaries F --dmsp-crossings D --cc-pairs C --cc-boundary EDGE
+        --cc-hemisphere H --drivers X --cc-drivers X --band B --sources S
+        --start T0 --end T1 --output FTA_<tag>_<EPB|OCB> --no-plots
+```
+
+Settings not passed here, such as the minimum correlation sample size, the DMSP matching window and the maximum MLT gap, use the builder's own defaults.
 
 ### Files Step 5 reads from each builder folder
 
@@ -290,7 +322,7 @@ The EPB and OCB folders for one event must contain identical `time`, `mlt`, `bou
 ### 5a. Boundary overlays
 
 ```bash
-python scripts/plot_combined_boundaries.py --root . --event 4 5 6
+python scripts/plot_combined_boundaries.py --root . --event 1 2 3 4 5 6 7
 # or for any folder tag
 python scripts/plot_combined_boundaries.py --root . --tag "$TAG"
 ```
@@ -300,7 +332,7 @@ Each panel shows the original (dashed) and corrected (solid) EPB edge in blue an
 ### 5b. Remapped auroral energy flux
 
 ```bash
-python scripts/plot_combined_aurora.py --root . --event 4 5 6 \
+python scripts/plot_combined_aurora.py --root . --event 1 2 3 4 5 6 7 \
   --fta "$FTA_MODEL" --inputs "$FTA_INPUTS" \
   --output FTA_combined_aurora_with_shifts --every 1 --vmax 10
 ```
@@ -334,7 +366,8 @@ A time is skipped, with a message, if the corrected edges cross or touch on the 
 ## 10. Changes from the previous version of this guide
 
 * The workflow now corrects **both** edges and combines them; the earlier guide described a poleward-only correction.
-* Worked examples now use Events 4–6 (January 2012) instead of 20 August 2011.
+* Worked examples now use the seven 2011–2012 winter substorms instead of 20 August 2011. The events are defined once, in `scripts/events.py`.
+* The two seven-event correction batch scripts were merged into `run_corrections.py`. Its comparison figures now display the panel title line break correctly; before, it appeared as a literal `\n`.
 * The DMSP and FTA scripts take the interval on the command line instead of hardcoding it.
 * The two correlation scripts were merged. The equatorward heat map now centres each wedge on its MLT hour, as the poleward version already did.
 * SSUSI passes that cross 00 UTC are now decoded correctly. Previously the after-midnight pixels were dated to the wrong day and the file was rejected.
