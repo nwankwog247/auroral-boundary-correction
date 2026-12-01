@@ -1,0 +1,7 @@
+numpy
+pandas
+scipy
+matplotlib
+# Step 1 only
+netCDF4
+h5py
