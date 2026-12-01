@@ -36,7 +36,7 @@ hemisphere, source ('SSUSI' or 'SSJ5'), matched_fta_time, mlt, lat.
 
 Examples
 --------
-    # Events 4-6 from the table below, outputs under the current directory
+    # All study events in events.py, outputs under the current directory
     python plot_combined_boundaries.py
 
     # Any other event folders
@@ -57,13 +57,10 @@ import numpy as np
 import pandas as pd
 
 
-# Events analysed in the study. Each tag names the builder output folders
-# FTA_<tag>_EPB and FTA_<tag>_OCB. Add rows here, or use --tag.
-EVENTS = {
-    4: "20120112_1530_1930",
-    5: "20120112_2030_0030",
-    6: "20120120_1530_1930",
-}
+# Numbered study events and their folder tags (see events.py); use --tag
+# for any other event folders.
+from events import EVENT_TAGS as EVENTS
+
 EDGES = {                       # product: (boundary it corrects, colour)
     "EPB": ("equatorward", "tab:blue"),
     "OCB": ("poleward", "tab:orange"),
@@ -227,7 +224,7 @@ def main():
     parser.add_argument("--output", type=Path,
                         help="Figure directory (default: <root>/combined_boundary_plots)")
     parser.add_argument("--event", type=int, nargs="+", choices=EVENTS, default=list(EVENTS),
-                        help="Event numbers from the EVENTS table")
+                        help="Study event numbers from events.py (default: all)")
     parser.add_argument("--tag", nargs="+",
                         help="Event folder tags to plot instead of --event, e.g. 20120112_1530_1930")
     args = parser.parse_args()

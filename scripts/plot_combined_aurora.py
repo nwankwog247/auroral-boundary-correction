@@ -72,12 +72,10 @@ import numpy as np
 import pandas as pd
 
 
-# Events analysed in the study (see plot_combined_boundaries.py).
-EVENTS = {
-    4: "20120112_1530_1930",
-    5: "20120112_2030_0030",
-    6: "20120120_1530_1930",
-}
+# Numbered study events and their folder tags (see events.py); use --tag
+# for any other event folders.
+from events import EVENT_TAGS as EVENTS
+
 KEYS = ["time", "mlt", "boundary"]
 
 
@@ -371,7 +369,7 @@ def main():
     parser.add_argument("--epb-root", type=Path, help="Parent of the EPB folders (overrides --root)")
     parser.add_argument("--ocb-root", type=Path, help="Parent of the OCB folders (overrides --root)")
     parser.add_argument("--event", type=int, nargs="+", choices=EVENTS, default=list(EVENTS),
-                        help="Event numbers from the EVENTS table")
+                        help="Study event numbers from events.py (default: all)")
     parser.add_argument("--tag", nargs="+", help="Event folder tags to plot instead of --event")
     parser.add_argument("--fta", type=Path, required=True, help="Path to fta_model_aual.py")
     parser.add_argument("--inputs", type=Path, required=True, help="FTA coefficient directory")
